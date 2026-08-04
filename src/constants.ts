@@ -20,6 +20,12 @@ export const PRESET_TAGS = [
   'Baby Photography',
   'Panchmasi',
   'Plazma Screen',
+  'Live Setup',
+];
+
+export const LIVE_SETUP_ITEMS: ItemTemplate[] = [
+  { id: 'screens-setup', label: 'Screens Setup', notes: '' },
+  { id: 'cameras-setup', label: 'Cameras Setup', notes: '' },
 ];
 
 export interface ItemTemplate {

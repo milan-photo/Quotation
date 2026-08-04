@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import type { AppState, ClientDetails, FooterDetails } from './types';
-import { PRE_PRODUCTION_ITEMS, POST_PRODUCTION_ITEMS, createLineItem, DEFAULT_FOOTER } from './constants';
+import { PRE_PRODUCTION_ITEMS, POST_PRODUCTION_ITEMS, LIVE_SETUP_ITEMS, createLineItem, DEFAULT_FOOTER } from './constants';
 import FormView from './components/FormView';
 import Preview from './components/Preview';
 
@@ -22,6 +22,7 @@ export default function App() {
     eventDays: [],
     totalAmount: null,
     advanceAmount: null,
+    hardDiskIncluded: false,
   }));
 
   const updateClient = useCallback((field: keyof ClientDetails, value: string) => {
@@ -42,11 +43,18 @@ export default function App() {
     setState((prev) => {
       const dayNum = prev.eventDays.length + 1;
       const dayLabel = toTitleCase(label || `Day ${dayNum}`);
+      const isLiveSetup = label === 'Live Setup';
+
       const day = {
         id: `day-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         label: dayLabel,
-        preProduction: PRE_PRODUCTION_ITEMS.map(createLineItem),
-        postProduction: POST_PRODUCTION_ITEMS.map(createLineItem),
+        type: isLiveSetup ? 'live-setup' as const : 'standard' as const,
+        preProduction: isLiveSetup ? [] : PRE_PRODUCTION_ITEMS.map(createLineItem),
+        postProduction: isLiveSetup ? [] : POST_PRODUCTION_ITEMS.map(createLineItem),
+        liveSetupItems: isLiveSetup
+          ? LIVE_SETUP_ITEMS.map((t) => ({ ...createLineItem(t), enabled: true }))
+          : [],
+        liveSetupNotes: '',
       };
       return { ...prev, eventDays: [...prev.eventDays, day] };
     });
@@ -88,19 +96,28 @@ export default function App() {
   );
 
   const updateItemQuantity = useCallback(
-    (dayId: string, side: 'preProduction' | 'postProduction', itemId: string, qty: number) => {
+    (dayId: string, side: 'preProduction' | 'postProduction' | 'liveSetup', itemId: string, qty: number) => {
       setState((prev) => ({
         ...prev,
-        eventDays: prev.eventDays.map((d) =>
-          d.id === dayId
-            ? {
-                ...d,
-                [side]: d[side].map((i) =>
-                  i.id === itemId ? { ...i, quantity: Math.max(1, qty) } : i
-                ),
-              }
-            : d
-        ),
+        eventDays: prev.eventDays.map((d) => {
+          if (d.id !== dayId) return d;
+
+          if (side === 'liveSetup') {
+            return {
+              ...d,
+              liveSetupItems: d.liveSetupItems.map((i) =>
+                i.id === itemId ? { ...i, quantity: Math.max(1, qty) } : i
+              ),
+            };
+          }
+
+          return {
+            ...d,
+            [side]: d[side].map((i) =>
+              i.id === itemId ? { ...i, quantity: Math.max(1, qty) } : i
+            ),
+          };
+        }),
       }));
     },
     []
@@ -144,12 +161,28 @@ export default function App() {
     []
   );
 
+  const updateLiveSetupNotes = useCallback(
+    (dayId: string, notes: string) => {
+      setState((prev) => ({
+        ...prev,
+        eventDays: prev.eventDays.map((d) =>
+          d.id === dayId ? { ...d, liveSetupNotes: notes } : d
+        ),
+      }));
+    },
+    []
+  );
+
   const setAmount = useCallback((amount: number | null) => {
     setState((prev) => ({ ...prev, totalAmount: amount }));
   }, []);
 
   const setAdvanceAmount = useCallback((amount: number | null) => {
     setState((prev) => ({ ...prev, advanceAmount: amount }));
+  }, []);
+
+  const setHardDiskIncluded = useCallback((included: boolean) => {
+    setState((prev) => ({ ...prev, hardDiskIncluded: included }));
   }, []);
 
   const resetAll = useCallback(() => {
@@ -159,6 +192,7 @@ export default function App() {
       eventDays: [],
       totalAmount: null,
       advanceAmount: null,
+      hardDiskIncluded: false,
     });
   }, []);
 
@@ -166,6 +200,7 @@ export default function App() {
     const makeDay = (label: string, preEnabled: string[], postEnabled: string[]) => ({
       id: `sample-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       label,
+      type: 'standard' as const,
       preProduction: PRE_PRODUCTION_ITEMS.map((t) => ({
         ...createLineItem(t),
         enabled: preEnabled.includes(t.id),
@@ -174,6 +209,8 @@ export default function App() {
         ...createLineItem(t),
         enabled: postEnabled.includes(t.id),
       })),
+      liveSetupItems: [],
+      liveSetupNotes: '',
     });
 
     setState({
@@ -191,6 +228,7 @@ export default function App() {
       ],
       totalAmount: 150000,
       advanceAmount: 50000,
+      hardDiskIncluded: false,
     });
 
     setView('preview');
@@ -210,8 +248,10 @@ export default function App() {
           onUpdateItemQuantity={updateItemQuantity}
           onUpdateItemNotes={updateItemNotes}
           onUpdateItemDays={updateItemDays}
+          onUpdateLiveSetupNotes={updateLiveSetupNotes}
           onSetAmount={setAmount}
           onSetAdvanceAmount={setAdvanceAmount}
+          onSetHardDiskIncluded={setHardDiskIncluded}
           onReset={resetAll}
           onPreview={() => setView('preview')}
           onLoadSample={loadSample}

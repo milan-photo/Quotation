@@ -1,15 +1,17 @@
 import type { EventDay } from '../types';
 import PreProductionPanel from './PreProductionPanel';
 import PostProductionPanel from './PostProductionPanel';
+import LiveSetupPanel from './LiveSetupPanel';
 
 interface Props {
   day: EventDay;
   onUpdateLabel: (id: string, label: string) => void;
   onRemove: (id: string) => void;
   onToggleItem: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string) => void;
-  onUpdateItemQuantity: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string, qty: number) => void;
+  onUpdateItemQuantity: (dayId: string, side: 'preProduction' | 'postProduction' | 'liveSetup', itemId: string, qty: number) => void;
   onUpdateItemNotes: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string, notes: string) => void;
   onUpdateItemDays: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string, days: number) => void;
+  onUpdateLiveSetupNotes: (dayId: string, notes: string) => void;
 }
 
 export default function DayBlock({
@@ -20,10 +22,14 @@ export default function DayBlock({
   onUpdateItemQuantity,
   onUpdateItemNotes,
   onUpdateItemDays,
+  onUpdateLiveSetupNotes,
 }: Props) {
-  const activeCount =
-    day.preProduction.filter((item) => item.enabled).length +
-    day.postProduction.filter((item) => item.enabled).length;
+  const isLiveSetup = day.type === 'live-setup';
+
+  const activeCount = isLiveSetup
+    ? day.liveSetupItems.filter((item) => item.enabled).length
+    : day.preProduction.filter((item) => item.enabled).length +
+      day.postProduction.filter((item) => item.enabled).length;
 
   return (
     <div className="bg-white/95 rounded-lg shadow-sm border border-[#ded5bf] overflow-hidden mb-4">
@@ -43,24 +49,34 @@ export default function DayBlock({
           Remove
         </button>
       </div>
-      <div className="flex flex-col sm:flex-row">
-        <PreProductionPanel
+      {isLiveSetup ? (
+        <LiveSetupPanel
           dayId={day.id}
-          items={day.preProduction}
-          side="preProduction"
-          onToggle={onToggleItem}
+          items={day.liveSetupItems}
+          notes={day.liveSetupNotes}
           onQuantity={onUpdateItemQuantity}
-          onNotes={onUpdateItemNotes}
+          onNotes={onUpdateLiveSetupNotes}
         />
-        <PostProductionPanel
-          dayId={day.id}
-          items={day.postProduction}
-          side="postProduction"
-          onToggle={onToggleItem}
-          onQuantity={onUpdateItemQuantity}
-          onDays={onUpdateItemDays}
-        />
-      </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row">
+          <PreProductionPanel
+            dayId={day.id}
+            items={day.preProduction}
+            side="preProduction"
+            onToggle={onToggleItem}
+            onQuantity={onUpdateItemQuantity}
+            onNotes={onUpdateItemNotes}
+          />
+          <PostProductionPanel
+            dayId={day.id}
+            items={day.postProduction}
+            side="postProduction"
+            onToggle={onToggleItem}
+            onQuantity={onUpdateItemQuantity}
+            onDays={onUpdateItemDays}
+          />
+        </div>
+      )}
     </div>
   );
 }

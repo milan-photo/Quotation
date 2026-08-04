@@ -31,8 +31,11 @@ export interface LineItem {
 export interface EventDay {
   id: string;
   label: string;
+  type: 'standard' | 'live-setup';
   preProduction: LineItem[];
   postProduction: LineItem[];
+  liveSetupItems: LineItem[];
+  liveSetupNotes: string;
 }
 
 export interface AppState {
@@ -41,4 +44,5 @@ export interface AppState {
   eventDays: EventDay[];
   totalAmount: number | null;
   advanceAmount: number | null;
+  hardDiskIncluded: boolean;
 }

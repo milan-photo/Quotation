@@ -13,11 +13,13 @@ interface Props {
   onRemoveEventDay: (id: string) => void;
   onUpdateEventDayLabel: (id: string, label: string) => void;
   onToggleItem: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string) => void;
-  onUpdateItemQuantity: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string, qty: number) => void;
+  onUpdateItemQuantity: (dayId: string, side: 'preProduction' | 'postProduction' | 'liveSetup', itemId: string, qty: number) => void;
   onUpdateItemNotes: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string, notes: string) => void;
   onUpdateItemDays: (dayId: string, side: 'preProduction' | 'postProduction', itemId: string, days: number) => void;
+  onUpdateLiveSetupNotes: (dayId: string, notes: string) => void;
   onSetAmount: (amount: number | null) => void;
   onSetAdvanceAmount: (amount: number | null) => void;
+  onSetHardDiskIncluded: (included: boolean) => void;
   onReset: () => void;
   onPreview: () => void;
   onLoadSample: () => void;
@@ -30,7 +32,8 @@ export default function FormView(props: Props) {
     (total, day) =>
       total +
       day.preProduction.filter((item) => item.enabled).length +
-      day.postProduction.filter((item) => item.enabled).length,
+      day.postProduction.filter((item) => item.enabled).length +
+      day.liveSetupItems.filter((item) => item.enabled).length,
     0
   );
   const selectedDayLabels = state.eventDays.map((day) => day.label);
@@ -71,10 +74,11 @@ export default function FormView(props: Props) {
           onUpdateItemQuantity={props.onUpdateItemQuantity}
           onUpdateItemNotes={props.onUpdateItemNotes}
           onUpdateItemDays={props.onUpdateItemDays}
+          onUpdateLiveSetupNotes={props.onUpdateLiveSetupNotes}
         />
       ))}
 
-      <QuotationAmount value={state.totalAmount} onChange={props.onSetAmount} advanceValue={state.advanceAmount} onAdvanceChange={props.onSetAdvanceAmount} />
+      <QuotationAmount value={state.totalAmount} onChange={props.onSetAmount} advanceValue={state.advanceAmount} onAdvanceChange={props.onSetAdvanceAmount} hardDiskIncluded={state.hardDiskIncluded} onHardDiskIncludedChange={props.onSetHardDiskIncluded} />
 
       <FooterForm footer={state.footerDetails} onUpdate={props.onUpdateFooter} />
 

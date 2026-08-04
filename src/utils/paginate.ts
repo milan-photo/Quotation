@@ -1,26 +1,31 @@
-import type { AppState } from '../types';
+import type { AppState, EventDay } from '../types';
 
 const A4_HEIGHT_PX = 1123;
 const MARGIN_TOP = 57;      // 15mm outer padding
 const MARGIN_BOTTOM = 30;   // 8mm outer padding
 const HEADER_H = 82;        // 65px div + 11pt padding-bottom + 1.6pt border
 const HEADER_GAP = 16;      // 12pt margin-bottom
-const FOOTER_H = 75;        // 6pt padding + 1.3pt border + ~65px content
+const FOOTER_H = 95;        // detailed footer (owner + address + instagram)
 const FOOTER_GAP = 10;      // buffer between content and footer
-const BODY_AVAIL = A4_HEIGHT_PX - MARGIN_TOP - HEADER_H - HEADER_GAP - FOOTER_H - FOOTER_GAP - MARGIN_BOTTOM;
+const SAFETY_BUFFER = 20;   // guaranteed free space above the footer
 
-// Content height estimates (in pixels, matching actual CSS rendering at 96 DPI)
+export const BODY_AVAIL =
+  A4_HEIGHT_PX - MARGIN_TOP - HEADER_H - HEADER_GAP - FOOTER_H - FOOTER_GAP - MARGIN_BOTTOM - SAFETY_BUFFER;
+
+// Gaps between content blocks (pt values from QuotationPage)
+export const DAY_GAP = 12;        // 9pt between day sections
+export const SECTION_MARGIN = 15; // 11pt above amount / below client
+
+// Fallback height estimates (only used until real DOM measurements arrive)
 const CLIENT_H = 150;
-const AMOUNT_H = 85;
-const DAY_BASE_H = 100;     // header + inner padding + service title
-const DAY_ITEM_H = 33;      // per enabled item in the taller column
-const DAY_GAP = 12;         // gap between day sections
+const AMOUNT_H = 120;
+const DAY_BASE_H = 110;
+const DAY_ITEM_H = 46;
 
-function estimateDayHeight(day: { preProduction: { enabled: boolean }[]; postProduction: { enabled: boolean }[] }): number {
-  const pre = day.preProduction.filter(i => i.enabled).length;
-  const post = day.postProduction.filter(i => i.enabled).length;
-  const items = Math.max(pre, post, 1);
-  return DAY_BASE_H + items * DAY_ITEM_H;
+export interface Measurements {
+  clientH: number | null;
+  dayH: number[];
+  amountH: number | null;
 }
 
 export interface PageContent {
@@ -30,22 +35,58 @@ export interface PageContent {
   isLastPage?: boolean;
 }
 
-export function paginate(state: AppState): PageContent[] {
-  const { eventDays, clientDetails, totalAmount, advanceAmount } = state;
+export function dayHasEnabledItems(day: EventDay): boolean {
+  if (day.type === 'live-setup') {
+    return day.liveSetupItems.some((i) => i.enabled);
+  }
+  return day.preProduction.some((i) => i.enabled) || day.postProduction.some((i) => i.enabled);
+}
+
+function estimateDayHeight(day: EventDay): number {
+  if (day.type === 'live-setup') {
+    const liveItems = day.liveSetupItems.filter((i) => i.enabled).length;
+    const hasNotes = !!day.liveSetupNotes;
+    return DAY_BASE_H + liveItems * DAY_ITEM_H + (hasNotes ? 60 : 0);
+  }
+
+  const pre = day.preProduction.filter((i) => i.enabled).length;
+  const post = day.postProduction.filter((i) => i.enabled).length;
+  const items = Math.max(pre, post, 1);
+  return DAY_BASE_H + items * DAY_ITEM_H;
+}
+
+export function paginate(state: AppState, measurements?: Measurements): PageContent[] {
+  const { eventDays, clientDetails, totalAmount, advanceAmount, hardDiskIncluded } = state;
   const hasClient = !!(clientDetails.name || clientDetails.mobile || clientDetails.address || clientDetails.eventDate || clientDetails.quotationDate);
   const hasAmount = totalAmount != null && totalAmount > 0;
-  const hasAdvance = advanceAmount != null && advanceAmount > 0;
-  const amountHeight = hasAdvance ? 115 : 85;
+
+  // Only days with at least one enabled item produce visible sections
+  const activeDays: EventDay[] = [];
+  const activeOrigIdx: number[] = [];
+  eventDays.forEach((d, i) => {
+    if (dayHasEnabledItems(d)) {
+      activeDays.push(d);
+      activeOrigIdx.push(i);
+    }
+  });
+
+  const clientH = measurements?.clientH ?? (hasClient ? CLIENT_H : 0);
+  const amountH =
+    measurements?.amountH ??
+    (hasAmount
+      ? AMOUNT_H + (hardDiskIncluded ? 22 : 0) + (advanceAmount != null && advanceAmount > 0 ? 25 : 0)
+      : 0);
+  const dayH = activeDays.map((d, i) => measurements?.dayH[i] ?? estimateDayHeight(d));
 
   const pages: PageContent[] = [];
-  let curDays: number[] = [];
+  let curDays: number[] = []; // indices into activeDays
   let used = 0;
 
   const flush = () => {
     if (curDays.length === 0) return;
     const isFirst = pages.length === 0;
     pages.push({
-      dayIndices: curDays,
+      dayIndices: curDays.map((di) => activeOrigIdx[di]),
       showClient: isFirst && hasClient,
       showAmount: false,
     });
@@ -53,63 +94,45 @@ export function paginate(state: AppState): PageContent[] {
     used = 0;
   };
 
-  // Pack days without amount consideration
-  for (let i = 0; i < eventDays.length; i++) {
-    const day = eventDays[i];
-    const dh = estimateDayHeight(day);
-    const addClient = pages.length === 0 && curDays.length === 0 && hasClient ? CLIENT_H : 0;
-    const needed = dh + addClient + (curDays.length > 0 ? DAY_GAP : 0);
+  // Pack day sections using measured heights
+  for (let i = 0; i < activeDays.length; i++) {
+    const addClient = pages.length === 0 && curDays.length === 0 && hasClient ? clientH + SECTION_MARGIN : 0;
+    const gap = curDays.length > 0 ? DAY_GAP : 0;
+    const needed = dayH[i] + gap + addClient;
 
-    if (used + needed > BODY_AVAIL && curDays.length > 0) {
+    if (curDays.length > 0 && used + needed > BODY_AVAIL) {
       flush();
+      const reClient = pages.length === 0 && hasClient ? clientH + SECTION_MARGIN : 0;
       curDays = [i];
-      const reClient = pages.length === 0 && hasClient ? CLIENT_H : 0;
-      used = dh + reClient;
+      used = dayH[i] + reClient;
     } else {
       curDays.push(i);
-      used += dh + (curDays.length > 1 ? DAY_GAP : 0) + addClient;
+      used += needed;
     }
   }
+  flush();
 
-  // Flush remaining days after loop
-  if (curDays.length > 0 || pages.length === 0) {
-    const isFirst = pages.length === 0;
-    if (curDays.length === 0 && eventDays.length > 0) {
-      curDays = [eventDays.length - 1];
-    }
-    pages.push({
-      dayIndices: curDays,
-      showClient: isFirst && hasClient,
-      showAmount: false,
-    });
-    curDays = [];
-    used = 0;
-  }
-
-  // Create initial page for empty state
-  if (pages.length === 0 && (hasClient || eventDays.length === 0)) {
+  // Empty-state page (no days) so the preview still shows something
+  if (pages.length === 0 && (hasClient || hasAmount || eventDays.length === 0)) {
     pages.push({ dayIndices: [], showClient: hasClient, showAmount: false });
   }
 
-  // Handle amount separately — try to fit on last content page, otherwise create its own page
+  // Try to fit the amount section on the last content page; otherwise give it its own page
   if (hasAmount && pages.length > 0) {
     const lastPage = pages[pages.length - 1];
     let lastPageUsed = 0;
     for (let i = 0; i < lastPage.dayIndices.length; i++) {
-      lastPageUsed += estimateDayHeight(eventDays[lastPage.dayIndices[i]]);
+      const pos = activeOrigIdx.indexOf(lastPage.dayIndices[i]);
+      lastPageUsed += pos >= 0 ? dayH[pos] : 0;
       if (i > 0) lastPageUsed += DAY_GAP;
     }
-    if (lastPage.showClient) {
-      lastPageUsed += CLIENT_H;
-    }
-    if (BODY_AVAIL - lastPageUsed >= amountHeight) {
+    if (lastPage.showClient) lastPageUsed += clientH + SECTION_MARGIN;
+
+    const amountNeeded = amountH + (lastPageUsed > 0 ? SECTION_MARGIN : 0);
+    if (BODY_AVAIL - lastPageUsed >= amountNeeded) {
       lastPage.showAmount = true;
     } else {
-      pages.push({
-        dayIndices: [],
-        showClient: false,
-        showAmount: true,
-      });
+      pages.push({ dayIndices: [], showClient: false, showAmount: true });
     }
   }
 
