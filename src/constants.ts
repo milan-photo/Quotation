@@ -3,9 +3,9 @@ import backgroundPath from '../bg.png';
 
 export const PRESET_TAGS = [
   'Jal',
-  'Sagai',
+  'Engagement',
   'Kanku Pagla',
-  'Sagai + Kanku Pagla',
+  'Engagement + Kanku Pagla',
   'Pre Wedding',
   'Lagan Lekhan',
   'Mandap',
